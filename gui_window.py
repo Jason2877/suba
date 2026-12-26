@@ -18,8 +18,10 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -30,6 +32,7 @@ import appstyle
 import gui_core
 
 ORG = APP = "Suba"
+MAX_FIT = 620  # widest a column makes itself
 ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 <rect width="64" height="64" rx="13" fill="#1c2029"/>
 <rect x="10" y="34" width="34" height="8" rx="4" fill="#8c94a6"/>
@@ -103,11 +106,43 @@ class Window(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         header = self.table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeToContents)
-        header.setStretchLastSection(True)
+        header.setSectionResizeMode(QHeaderView.Interactive)  # drag an edge: resize
+        header.setSectionsMovable(True)  # drag a header: reorder
+        saved = QSettings(ORG, APP).value("columns")
+        # Until the person arranges the columns, they fit what is in them.
+        self.auto_columns = not (saved and header.restoreState(saved))
+        self.sizing = False
+        header.sectionResized.connect(self.columns_changed)
+        header.sectionMoved.connect(self.columns_changed)
         appstyle.style_table(self.table)
         self.table.itemChanged.connect(lambda _: self.refresh_buttons())
-        root.addWidget(self.table, 1)
+        self.table.cellClicked.connect(self.row_clicked)
+
+        self.activity = QWidget()
+        panel = QVBoxLayout(self.activity)
+        panel.setContentsMargins(0, 0, 0, 0)
+        panel.setSpacing(6)
+        self.activity_title = QLabel("Activity")
+        self.activity_title.setObjectName("h3")
+        self.log_box = QPlainTextEdit()
+        self.log_box.setObjectName("log")
+        self.log_box.setReadOnly(True)
+        self.log_box.setPlaceholderText(
+            "What Suba is doing shows here. Click a row to see its messages."
+        )
+        panel.addWidget(self.activity_title)
+        panel.addWidget(self.log_box)
+        self.viewing: int | None = None  # None: follow the file being tested
+
+        self.splitter = QSplitter(Qt.Vertical)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.addWidget(self.table)
+        self.splitter.addWidget(self.activity)
+        self.splitter.setSizes([400, 200])
+        sizes = QSettings(ORG, APP).value("splitter")
+        if sizes:
+            self.splitter.restoreState(sizes)
+        root.addWidget(self.splitter, 1)
 
         self.progress = QProgressBar()
         self.progress.hide()
@@ -117,6 +152,11 @@ class Window(QWidget):
         self.status = QLabel("Pick a folder to start.")
         self.status.setProperty("dim", True)
         foot.addWidget(self.status, 1)
+        self.activity_button = QPushButton()
+        self.activity_button.clicked.connect(
+            lambda: self.show_panel(self.activity.isHidden())
+        )
+        foot.addWidget(self.activity_button)
         self.stop_button = QPushButton("Stop")
         self.stop_button.clicked.connect(self.stop)
         self.test_button = QPushButton("Test")
@@ -131,6 +171,8 @@ class Window(QWidget):
         self.timer.timeout.connect(self.show_activity)
         self.apply_theme()
         self.refresh_buttons()
+        shown = str(QSettings(ORG, APP).value("activity", "true")) == "true"
+        self.show_panel(shown)
         last = str(QSettings(ORG, APP).value("folder", ""))
         if last and Path(last).is_dir():
             self.load(last)
@@ -146,6 +188,47 @@ class Window(QWidget):
         self.mode = "light" if self.mode == "dark" else "dark"
         appstyle.save_mode(self.mode, ORG, APP)
         self.apply_theme()
+
+    # -- columns and activity ------------------------------------------------
+    def columns_changed(self, *_):
+        if not self.sizing:  # by hand: keep it that way, and remember it
+            self.auto_columns = False
+            header = self.table.horizontalHeader()
+            QSettings(ORG, APP).setValue("columns", header.saveState())
+
+    def fit_columns(self):
+        if self.auto_columns:
+            self.sizing = True
+            self.table.resizeColumnsToContents()
+            for column in range(self.table.columnCount()):
+                if self.table.columnWidth(column) > MAX_FIT:  # drag for more
+                    self.table.setColumnWidth(column, MAX_FIT)
+            self.sizing = False
+
+    def show_panel(self, shown: bool):
+        self.activity.setVisible(shown)
+        self.activity_button.setText("Hide activity" if shown else "Show activity")
+        QSettings(ORG, APP).setValue("activity", "true" if shown else "false")
+
+    def row_clicked(self, i: int, _column: int):
+        self.viewing = None if i == self.current else i
+        self.show_log()
+
+    def show_log(self):
+        i = self.current if self.viewing is None else self.viewing
+        if i is None:  # idle, nothing picked: leave the last file's messages up
+            return
+        row = self.rows[i]
+        running = i == self.current
+        text = self.read(row["job"]["log"]) if running else row["log"]
+        text = gui_core.readable_log(text)
+        self.activity_title.setText(f"Activity: {row['sub'].name}")
+        if text != self.log_box.toPlainText():
+            bar = self.log_box.verticalScrollBar()
+            follow = bar.value() >= bar.maximum() - 4
+            position = bar.value()
+            self.log_box.setPlainText(text)
+            bar.setValue(bar.maximum() if follow else position)
 
     # -- folder --------------------------------------------------------------
     def browse(self):
@@ -171,6 +254,9 @@ class Window(QWidget):
         QSettings(ORG, APP).setValue("folder", folder)
         root = Path(folder)
         self.rows = []
+        self.viewing = None
+        self.log_box.clear()
+        self.activity_title.setText("Activity")
         self.table.setRowCount(0)
         for sub, video in gui_core.scan(folder):
             row = {"sub": sub, "video": video, "log": ""}
@@ -187,6 +273,7 @@ class Window(QWidget):
             self.table.setItem(i, 1, QTableWidgetItem(video.name if video else "—"))
             self.table.setItem(i, 2, QTableWidgetItem())
             self.paint_row(i)
+        self.fit_columns()
         matched = sum(1 for r in self.rows if r["video"])
         self.status.setText(
             f"{len(self.rows)} subtitle files, {matched} matched to an MKV."
@@ -210,6 +297,7 @@ class Window(QWidget):
         )
         name.setCheckState(Qt.Checked if tick else Qt.Unchecked)
         self.paint_row(i)
+        self.fit_columns()
 
     def ticked(self) -> list[int]:
         return [
@@ -236,6 +324,7 @@ class Window(QWidget):
         self.browse_button.setEnabled(not busy)
 
     def test(self):
+        self.viewing = None
         self.queue = [i for i, r in enumerate(self.rows) if r["video"]]
         for i in self.queue:
             self.rows[i]["log"] = ""
@@ -279,6 +368,7 @@ class Window(QWidget):
         self.process.start(sys.executable, args)
         self.timer.start(500)
         self.refresh_buttons()
+        self.show_log()
 
     def read(self, path: str) -> str:
         try:
@@ -289,6 +379,7 @@ class Window(QWidget):
     def show_activity(self):
         if not self.busy():
             return
+        self.show_log()
         lines = self.read(self.rows[self.current]["job"]["log"]).strip().splitlines()
         if lines:
             self.table.item(self.current, 2).setText(f"● {lines[-1].strip()[:120]}")
@@ -312,6 +403,8 @@ class Window(QWidget):
         state, text = gui_core.summarize(result, row["log"])
         self.set_row(i, state, text, tick=state == "fix")
         self.progress.setValue(self.progress.value() + 1)
+        if self.viewing is None or self.viewing == i:
+            self.show_log()  # the finished messages, before moving on
         self.current = None
         self.next_file()
 
@@ -323,7 +416,7 @@ class Window(QWidget):
         counts = {s: sum(1 for r in self.rows if r["state"] == s) for s in TONES}
         self.status.setText(
             f"{what}: {counts['fix']} need fixing, {counts['ok']} in sync, "
-            f"{counts['failed']} couldn't be synced. Hover a result for details."
+            f"{counts['failed']} couldn't be synced. Click a row for details."
         )
         self.refresh_buttons()
 
@@ -376,6 +469,7 @@ class Window(QWidget):
 
     def closeEvent(self, event):
         self.kill_process()
+        QSettings(ORG, APP).setValue("splitter", self.splitter.saveState())
         shutil.rmtree(self.work, ignore_errors=True)
         event.accept()
 

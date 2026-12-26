@@ -50,3 +50,15 @@ def test_apply_refuses_a_changed_subtitle(tmp_path):
     sub.write_text("new download")
     with pytest.raises(ValueError):
         gui_core.apply(sub, sub, "digest from the test")
+
+
+def test_readable_log():
+    log = "Loading\r\n 10%\r 100%\r\nFixed subtitles written to: /tmp/0.srt\n"
+    assert gui_core.readable_log(log) == (
+        "Loading\n 100%\nTest result ready. Nothing changes until you click Apply."
+    )
+
+
+def test_a_crash_is_summed_up_by_its_last_line():
+    log = 'Traceback (most recent call last):\n  File "x"\n\nOSError: offline'
+    assert gui_core.failure_reason(log) == "OSError: offline (see the activity panel)"

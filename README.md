@@ -461,6 +461,8 @@ an OpenSubtitles account: `python bench/real_fetch.py`, then
 Pick a folder, **Test** to see what is off for each `.srt` next to an `.mkv`
 (subfolders included), then **Apply** the ones you tick. Each original is kept as
 `name.srt.unsynced`. Italics, colours and other tags are kept.
+Drag the column headers to resize or reorder them. The activity panel shows
+what Suba is doing; click a row to see that file's messages.
 
 To install and keep it updated, save `server\setup.bat` into `C:\Tools\Suba` and
 run it once; after that `update.bat` there pulls, rebuilds and installs. To build

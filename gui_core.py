@@ -11,7 +11,7 @@ from pathlib import Path
 
 import main
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 IN_SYNC = 0.2  # s: closer than this is left alone
 
 
@@ -125,8 +125,21 @@ def describe_shift(shift: float) -> str:
     return f"{abs(shift):.2f} s {'early' if shift > 0 else 'late'}"
 
 
+def readable_log(log: str) -> str:
+    """A worker's log as shown in the window."""
+    lines = []
+    for line in log.replace("\r\n", "\n").split("\n"):
+        line = line.rstrip("\r").split("\r")[-1]  # a progress bar redraws itself
+        if line.startswith("Fixed subtitles written to:"):  # a temporary file
+            line = "Test result ready. Nothing changes until you click Apply."
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
 def failure_reason(log: str) -> str:
     """Suba explains a refusal in its last paragraph."""
+    if "Traceback (most recent call last)" in log:  # a crash: its last line says why
+        return log.strip().splitlines()[-1] + " (see the activity panel)"
     paragraphs = [p for p in log.strip().split("\n\n") if p.strip()]
     if not paragraphs:
         return "no explanation was given"
