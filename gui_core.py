@@ -11,7 +11,7 @@ from pathlib import Path
 
 import main
 
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 IN_SYNC = 0.2  # s: closer than this is left alone
 
 

@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, QSettings, Qt, QTimer
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QAction, QColor, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -48,6 +48,7 @@ TONES = {
     "running": "accent",
     "none": "dim",
     "waiting": "dim",
+    "removed": "dim",  # taken off the list by hand: hidden until reloaded
 }
 
 
@@ -117,6 +118,12 @@ class Window(QWidget):
         appstyle.style_table(self.table)
         self.table.itemChanged.connect(lambda _: self.refresh_buttons())
         self.table.cellClicked.connect(self.row_clicked)
+        remove = QAction("Remove from list", self.table)
+        remove.setShortcut(QKeySequence(Qt.Key_Delete))
+        remove.setShortcutContext(Qt.WidgetShortcut)
+        remove.triggered.connect(self.remove_selected)
+        self.table.addAction(remove)
+        self.table.setContextMenuPolicy(Qt.ActionsContextMenu)
 
         self.activity = QWidget()
         panel = QVBoxLayout(self.activity)
@@ -268,7 +275,7 @@ class Window(QWidget):
             self.table.insertRow(i)
             name = QTableWidgetItem(str(sub.relative_to(root)))
             name.setData(Qt.CheckStateRole, Qt.Unchecked)
-            name.setFlags(Qt.ItemIsSelectable)
+            name.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
             self.table.setItem(i, 0, name)
             self.table.setItem(i, 1, QTableWidgetItem(video.name if video else "—"))
             self.table.setItem(i, 2, QTableWidgetItem())
@@ -293,7 +300,8 @@ class Window(QWidget):
         enabled = state == "fix"
         name.setFlags(
             Qt.ItemIsSelectable
-            | (Qt.ItemIsEnabled | Qt.ItemIsUserCheckable if enabled else Qt.NoItemFlags)
+            | Qt.ItemIsEnabled
+            | (Qt.ItemIsUserCheckable if enabled else Qt.NoItemFlags)
         )
         name.setCheckState(Qt.Checked if tick else Qt.Unchecked)
         self.paint_row(i)
@@ -307,6 +315,47 @@ class Window(QWidget):
             and self.table.item(i, 0).checkState() == Qt.Checked
         ]
 
+    # -- removing ------------------------------------------------------------
+    def checkable(self) -> list[int]:
+        return [
+            i for i, r in enumerate(self.rows) if r["video"] and r["state"] != "removed"
+        ]
+
+    def remove_selected(self):
+        """Take the selected rows off the list; no file is touched."""
+        chosen = sorted(
+            {x.row() for x in self.table.selectionModel().selectedIndexes()}
+        )
+        chosen = [i for i in chosen if self.rows[i]["state"] != "removed"]
+        if not chosen:
+            return
+        stop_current = self.current in chosen
+        if stop_current:
+            self.kill_process()
+        in_run = [i for i in chosen if i in self.queue or i == self.current]
+        self.queue = [i for i in self.queue if i not in chosen]
+        for i in chosen:
+            self.set_row(i, "removed", "")
+            self.table.setRowHidden(i, True)
+        self.table.clearSelection()
+        self.viewing = None
+        self.log_box.clear()
+        self.activity_title.setText("Activity")
+        if self.busy():
+            self.total -= len(in_run)
+            self.progress.setRange(0, self.total)
+        if stop_current:
+            self.current = None
+            self.next_file()
+        elif self.busy():
+            self.status.setText(
+                f"Checking {self.total - len(self.queue)} of {self.total}"
+            )
+            self.show_log()
+        else:
+            self.status.setText(f"Removed {len(chosen)} from the list.")
+        self.refresh_buttons()
+
     # -- testing -------------------------------------------------------------
     def busy(self) -> bool:
         return self.current is not None
@@ -314,7 +363,7 @@ class Window(QWidget):
     def refresh_buttons(self):
         busy = self.busy()
         ready = bool(self.ticked()) and not busy
-        testable = any(r["video"] for r in self.rows) and not busy
+        testable = bool(self.checkable()) and not busy
         self.stop_button.setVisible(busy)
         self.test_button.setEnabled(testable and not gui_core.missing_tools())
         self.apply_button.setEnabled(ready)
@@ -325,7 +374,7 @@ class Window(QWidget):
 
     def test(self):
         self.viewing = None
-        self.queue = [i for i, r in enumerate(self.rows) if r["video"]]
+        self.queue = self.checkable()
         for i in self.queue:
             self.rows[i]["log"] = ""
             self.set_row(i, "waiting", "Waiting")
