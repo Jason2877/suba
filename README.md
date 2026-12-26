@@ -463,7 +463,7 @@ Pick a folder, **Check Sync** to see what is off for each `.srt` next to an `.mk
 `name.srt.unsynced`. Italics, colours and other tags are kept.
 Drag the column headers to resize or reorder them. The activity panel shows
 what Suba is doing; click a row to see that file's messages.
-Right-click or press Delete to take rows off the list (no file is deleted).
+Right-click selected rows to check only those, restore the original (undoes the\nlast Apply) or open the file location. Delete takes rows off the list (no file is\ndeleted).
 
 To install and keep it updated, save `server\setup.bat` into `C:\Tools\Suba` and
 run it once; after that `update.bat` there pulls, rebuilds and installs. To build

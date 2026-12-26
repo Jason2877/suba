@@ -62,3 +62,17 @@ def test_readable_log():
 def test_a_crash_is_summed_up_by_its_last_line():
     log = 'Traceback (most recent call last):\n  File "x"\n\nOSError: offline'
     assert gui_core.failure_reason(log) == "OSError: offline (see the activity panel)"
+
+
+def test_restore_steps_back_one_apply_at_a_time(tmp_path):
+    sub = tmp_path / "a [1].srt"
+    sub.write_text("third")
+    for name, text in ((".unsynced", "first"), (".unsynced10", "second")):
+        (tmp_path / (sub.name + name)).write_text(text)
+    (tmp_path / (sub.name + ".unsynced.old")).write_text("not ours")
+    assert gui_core.backup_path(sub).name == sub.name + ".unsynced11"
+    for expected in ("second", "first"):
+        gui_core.restore(sub)
+        assert sub.read_text() == expected
+    with pytest.raises(ValueError):
+        gui_core.restore(sub)

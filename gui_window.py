@@ -118,6 +118,14 @@ class Window(QWidget):
         appstyle.style_table(self.table)
         self.table.itemChanged.connect(lambda _: self.refresh_buttons())
         self.table.cellClicked.connect(self.row_clicked)
+        self.check_action = QAction("Check Sync on selected", self.table)
+        self.check_action.triggered.connect(lambda: self.test(self.selected_rows()))
+        self.restore_action = QAction("Restore original", self.table)
+        self.restore_action.triggered.connect(self.restore_selected)
+        self.open_action = QAction("Open file location", self.table)
+        self.open_action.triggered.connect(self.open_location)
+        for action in (self.check_action, self.restore_action, self.open_action):
+            self.table.addAction(action)
         remove = QAction("Remove from list", self.table)
         remove.setShortcut(QKeySequence(Qt.Key_Delete))
         remove.setShortcutContext(Qt.WidgetShortcut)
@@ -167,7 +175,7 @@ class Window(QWidget):
         self.stop_button = QPushButton("Stop")
         self.stop_button.clicked.connect(self.stop)
         self.test_button = QPushButton("Check Sync")
-        self.test_button.clicked.connect(self.test)
+        self.test_button.clicked.connect(lambda: self.test())
         self.apply_button = QPushButton("Apply")
         self.apply_button.clicked.connect(self.apply)
         for button in (self.stop_button, self.test_button, self.apply_button):
@@ -177,6 +185,7 @@ class Window(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.show_activity)
         self.apply_theme()
+        self.table.itemSelectionChanged.connect(self.refresh_buttons)
         self.refresh_buttons()
         shown = str(QSettings(ORG, APP).value("activity", "true")) == "true"
         self.show_panel(shown)
@@ -321,12 +330,48 @@ class Window(QWidget):
             i for i, r in enumerate(self.rows) if r["video"] and r["state"] != "removed"
         ]
 
+    def selected_rows(self) -> list[int]:
+        chosen = {x.row() for x in self.table.selectionModel().selectedIndexes()}
+        return sorted(
+            i
+            for i in chosen
+            if i < len(self.rows) and self.rows[i]["state"] != "removed"
+        )
+
+    # -- the selected rows ---------------------------------------------------
+    def restore_selected(self):
+        done, failed = 0, 0
+        for i in self.selected_rows():
+            row = self.rows[i]
+            if not gui_core.backups(row["sub"]):
+                continue
+            try:
+                gui_core.restore(row["sub"])
+            except (OSError, ValueError) as e:
+                self.set_row(i, "failed", f"Not restored: {e}")
+                failed += 1
+            else:
+                row["log"] = ""
+                state = "waiting" if row["video"] else "none"
+                self.set_row(i, state, "Restored; not checked")
+                done += 1
+        self.status.setText(
+            f"Restored {done} file(s)" + (f", {failed} failed." if failed else ".")
+        )
+        self.refresh_buttons()
+
+    def open_location(self):
+        chosen = self.selected_rows()
+        if len(chosen) != 1:
+            return
+        try:
+            gui_core.show_in_folder(self.rows[chosen[0]]["sub"])
+        except OSError as e:
+            self.status.setText(f"Couldn't open the folder: {e}")
+
     def remove_selected(self):
         """Take the selected rows off the list; no file is touched."""
-        chosen = sorted(
-            {x.row() for x in self.table.selectionModel().selectedIndexes()}
-        )
-        chosen = [i for i in chosen if self.rows[i]["state"] != "removed"]
+        chosen = self.selected_rows()
         if not chosen:
             return
         stop_current = self.current in chosen
@@ -371,10 +416,24 @@ class Window(QWidget):
         appstyle.prop(self.test_button, primary=not ready)
         self.folder.setEnabled(not busy)
         self.browse_button.setEnabled(not busy)
+        chosen = self.selected_rows()
+        self.check_action.setEnabled(
+            any(self.rows[i]["video"] for i in chosen)
+            and not busy
+            and not gui_core.missing_tools()
+        )
+        backed_up = any(gui_core.backups(self.rows[i]["sub"]) for i in chosen)
+        self.restore_action.setVisible(backed_up)
+        self.restore_action.setEnabled(backed_up and not busy)
+        self.open_action.setEnabled(len(chosen) == 1)
 
-    def test(self):
+    def test(self, only: list[int] | None = None):
+        """Check every file on the list, or just the rows in `only`."""
+        queue = [i for i in self.checkable() if only is None or i in only]
+        if not queue or self.busy():
+            return
         self.viewing = None
-        self.queue = self.checkable()
+        self.queue = queue
         for i in self.queue:
             self.rows[i]["log"] = ""
             self.set_row(i, "waiting", "Waiting")

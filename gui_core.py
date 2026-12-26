@@ -11,7 +11,7 @@ from pathlib import Path
 
 import main
 
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 IN_SYNC = 0.2  # s: closer than this is left alone
 
 
@@ -181,14 +181,42 @@ def summarize(result: dict | None, log: str) -> tuple[str, str]:
 # --------------------------------------------------------------------------- #
 
 
+def backups(sub: Path) -> list[Path]:
+    """The backups of `sub`, oldest first: 'name.srt.unsynced', '...unsynced2'."""
+    stem = sub.name + main.BACKUP_SUFFIX
+    found = []
+    for path in sub.parent.iterdir():
+        number = path.name[len(stem) :] if path.name.startswith(stem) else None
+        if number == "" or (number or "").isdecimal():
+            found.append((int(number or 1), path))
+    return [path for _, path in sorted(found)]
+
+
 def backup_path(sub: Path) -> Path:
-    """'name.srt.unsynced', numbered if taken: a backup is never overwritten."""
-    path = sub.with_name(sub.name + main.BACKUP_SUFFIX)
-    n = 2
-    while path.exists():
-        path = sub.with_name(f"{sub.name}{main.BACKUP_SUFFIX}{n}")
-        n += 1
-    return path
+    """The next backup name after the newest: one is never overwritten."""
+    older = backups(sub)
+    if not older:
+        return sub.with_name(sub.name + main.BACKUP_SUFFIX)
+    last = older[-1].name[len(sub.name + main.BACKUP_SUFFIX) :]
+    return sub.with_name(f"{sub.name}{main.BACKUP_SUFFIX}{int(last or 1) + 1}")
+
+
+def restore(sub: Path) -> Path:
+    """Undo the last Apply: the newest backup goes back over `sub`."""
+    older = backups(sub)
+    if not older:
+        raise ValueError("there is no backup to restore")
+    os.replace(older[-1], sub)
+    return older[-1]
+
+
+def show_in_folder(path: Path) -> None:
+    """Open the file manager, with the file highlighted where it can be."""
+    if os.name == "nt":
+        subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
+    else:
+        opener = "open" if sys.platform == "darwin" else "xdg-open"
+        subprocess.Popen([opener, str(path.parent)])
 
 
 def apply(sub: Path, fixed: Path, tested_digest: str) -> Path:
