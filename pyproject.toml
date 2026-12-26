@@ -36,3 +36,6 @@ only-include = ["main.py", "README.md", "LICENSE", "pyproject.toml"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
 ignore = ["E501"]
+
+[tool.ruff.format]
+exclude = ["appstyle.py"]  # copied from the appstyle repo: keep identical

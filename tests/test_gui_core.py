@@ -29,7 +29,10 @@ def test_summarize(shifts, dropped, expected):
 
 def test_summarize_refusal():
     log = "Parsed 3 entries\n\nerror: no audio."
-    assert gui_core.summarize({"code": 1}, log) == ("failed", "Couldn't sync: no audio.")
+    assert gui_core.summarize({"code": 1}, log) == (
+        "failed",
+        "Couldn't sync: no audio.",
+    )
 
 
 def test_apply_keeps_every_backup(tmp_path):

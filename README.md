@@ -462,7 +462,9 @@ Pick a folder, **Test** to see what is off for each `.srt` next to an `.mkv`
 (subfolders included), then **Apply** the ones you tick. Each original is kept as
 `name.srt.unsynced`. Italics, colours and other tags are kept.
 
-Run `build.bat` (needs Python 3.12 or newer) to make `dist\Suba\Suba.exe`.
+To install and keep it updated, save `server\setup.bat` into `C:\Tools\Suba` and
+run it once; after that `update.bat` there pulls, rebuilds and installs. To build
+by hand, run `build.bat` (needs Python 3.12 or newer), which makes `dist\Suba\Suba.exe`.
 `ffmpeg.exe` and `ffprobe.exe` must be on PATH, or in this folder when you build.
 Whisper downloads its model the first time a file needs it.
 

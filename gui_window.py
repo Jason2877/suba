@@ -37,8 +37,15 @@ ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 <path d="M14 18h30" stroke="#5b9dff" stroke-width="7" stroke-linecap="round"/>
 <path d="M39 8l13 10-13 10z" fill="#5b9dff"/>
 </svg>"""
-TONES = {"fix": "warn", "ok": "good", "failed": "bad", "applied": "good",
-         "running": "accent", "none": "dim", "waiting": "dim"}
+TONES = {
+    "fix": "warn",
+    "ok": "good",
+    "failed": "bad",
+    "applied": "good",
+    "running": "accent",
+    "none": "dim",
+    "waiting": "dim",
+}
 
 
 class Window(QWidget):
@@ -142,7 +149,9 @@ class Window(QWidget):
 
     # -- folder --------------------------------------------------------------
     def browse(self):
-        folder = QFileDialog.getExistingDirectory(self, "Pick a folder", self.folder.text())
+        folder = QFileDialog.getExistingDirectory(
+            self, "Pick a folder", self.folder.text()
+        )
         if folder:
             self.load(folder)
 
@@ -179,7 +188,9 @@ class Window(QWidget):
             self.table.setItem(i, 2, QTableWidgetItem())
             self.paint_row(i)
         matched = sum(1 for r in self.rows if r["video"])
-        self.status.setText(f"{len(self.rows)} subtitle files, {matched} matched to an MKV.")
+        self.status.setText(
+            f"{len(self.rows)} subtitle files, {matched} matched to an MKV."
+        )
         self.refresh_buttons()
 
     def paint_row(self, i: int):
@@ -345,14 +356,22 @@ class Window(QWidget):
         for i in self.ticked():
             row = self.rows[i]
             try:
-                backup = gui_core.apply(row["sub"], Path(row["job"]["output"]), row["digest"])
+                backup = gui_core.apply(
+                    row["sub"], Path(row["job"]["output"]), row["digest"]
+                )
             except (OSError, ValueError) as e:
                 self.set_row(i, "failed", f"Not applied: {e}")
                 failed += 1
             else:
-                self.set_row(i, "applied", f"✓ Applied: was {row['text']} (original: {backup.name})")
+                self.set_row(
+                    i,
+                    "applied",
+                    f"✓ Applied: was {row['text']} (original: {backup.name})",
+                )
                 done += 1
-        self.status.setText(f"Applied {done} file(s)" + (f", {failed} failed." if failed else "."))
+        self.status.setText(
+            f"Applied {done} file(s)" + (f", {failed} failed." if failed else ".")
+        )
         self.refresh_buttons()
 
     def closeEvent(self, event):
