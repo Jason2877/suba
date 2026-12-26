@@ -89,8 +89,6 @@ if exist "%INSTALL%\_internal" ren "%INSTALL%\_internal" "_internal.old"
 if errorlevel 1 goto :rollback
 if exist "%INSTALL%\_internal.old" set "R_INT=1"
 ver >nul
-if errorlevel 1 goto :rollback
-ver >nul
 if exist "%INSTALL%\%EXE%" ren "%INSTALL%\%EXE%" "%EXE%.old"
 if errorlevel 1 goto :rollback
 if exist "%INSTALL%\%EXE%.old" set "R_EXE=1"
@@ -98,7 +96,6 @@ if exist "%INSTALL%\%EXE%.old" set "R_EXE=1"
 rem  copy the new version in
 set "NEWFILES=1"
 robocopy "%SRC%\_internal" "%INSTALL%\_internal" /E /NFL /NDL /NJH /NJS /NP >nul
-if errorlevel 8 goto :rollback
 if errorlevel 8 goto :rollback
 copy /y "%SRC%\%EXE%" "%INSTALL%\%EXE%" >nul
 if errorlevel 1 goto :rollback
@@ -134,6 +131,7 @@ echo Install folder not found: %INSTALL%
 goto :fail
 
 :nodist
+echo Build output not found in %SRC% - expected %EXE% and an _internal folder.
 goto :fail
 
 :running
