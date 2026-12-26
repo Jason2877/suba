@@ -724,6 +724,7 @@ class Decode:
                     self._cleanup()
             # PyAV couldn't read it (a codec it lacks, a file that won't seek):
             # ffmpeg decodes it in one go, as it always did.
+            print("Fast audio reader failed: decoding with ffmpeg instead.", flush=True)
             self._cleanup()
             single = AudioStream(
                 ffmpeg_pcm(self.video_path, self.rate, self.start_s, self.duration_s),
