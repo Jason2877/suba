@@ -55,7 +55,7 @@ def test_apply_refuses_a_changed_subtitle(tmp_path):
 def test_readable_log():
     log = "Loading\r\n 10%\r 100%\r\nFixed subtitles written to: /tmp/0.srt\n"
     assert gui_core.readable_log(log) == (
-        "Loading\n 100%\nTest result ready. Nothing changes until you click Apply."
+        "Loading\n 100%\nCheck finished for this file. Nothing changes until you click Apply."
     )
 
 

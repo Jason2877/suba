@@ -11,7 +11,7 @@ from pathlib import Path
 
 import main
 
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 IN_SYNC = 0.2  # s: closer than this is left alone
 
 
@@ -131,7 +131,9 @@ def readable_log(log: str) -> str:
     for line in log.replace("\r\n", "\n").split("\n"):
         line = line.rstrip("\r").split("\r")[-1]  # a progress bar redraws itself
         if line.startswith("Fixed subtitles written to:"):  # a temporary file
-            line = "Test result ready. Nothing changes until you click Apply."
+            line = (
+                "Check finished for this file. Nothing changes until you click Apply."
+            )
         lines.append(line)
     return "\n".join(lines).strip()
 
@@ -192,7 +194,7 @@ def backup_path(sub: Path) -> Path:
 def apply(sub: Path, fixed: Path, tested_digest: str) -> Path:
     """Put the tested result in place of `sub`; returns where the original went."""
     if digest(sub) != tested_digest:
-        raise ValueError("the subtitle changed since the test; test it again")
+        raise ValueError("the subtitle changed since the check; check it again")
     backup = backup_path(sub)
     shutil.copy2(sub, backup)
     staged = sub.with_name(sub.name + ".suba-tmp")

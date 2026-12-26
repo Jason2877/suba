@@ -1,4 +1,4 @@
-"""The window: pick a folder, Test every subtitle, Apply the ones you tick."""
+"""The window: pick a folder, Check every subtitle, Apply the ones you tick."""
 
 import json
 import os
@@ -159,7 +159,7 @@ class Window(QWidget):
         foot.addWidget(self.activity_button)
         self.stop_button = QPushButton("Stop")
         self.stop_button.clicked.connect(self.stop)
-        self.test_button = QPushButton("Test")
+        self.test_button = QPushButton("Check Sync")
         self.test_button.clicked.connect(self.test)
         self.apply_button = QPushButton("Apply")
         self.apply_button.clicked.connect(self.apply)
@@ -261,7 +261,7 @@ class Window(QWidget):
         for sub, video in gui_core.scan(folder):
             row = {"sub": sub, "video": video, "log": ""}
             row["state"], row["text"] = (
-                ("waiting", "Not tested") if video else ("none", "No matching MKV")
+                ("waiting", "Not checked") if video else ("none", "No matching MKV")
             )
             i = len(self.rows)
             self.rows.append(row)
@@ -337,7 +337,7 @@ class Window(QWidget):
 
     def next_file(self):
         if not self.queue:
-            self.finish("Test finished")
+            self.finish("Check finished")
             return
         i = self.current = self.queue.pop(0)
         row = self.rows[i]
@@ -354,8 +354,8 @@ class Window(QWidget):
         Path(f"{base}.job").write_text(json.dumps(job), encoding="utf-8")
         row["job"] = job
         row["digest"] = gui_core.digest(row["sub"])
-        self.set_row(i, "running", "● Testing…")
-        self.status.setText(f"Testing {self.total - len(self.queue)} of {self.total}")
+        self.set_row(i, "running", "● Checking…")
+        self.status.setText(f"Checking {self.total - len(self.queue)} of {self.total}")
 
         args = ["--suba-worker", f"{base}.job"]
         if not getattr(sys, "frozen", False):
@@ -439,7 +439,7 @@ class Window(QWidget):
         self.kill_process()
         for i in [self.current, *self.queue]:
             if i is not None:
-                self.set_row(i, "waiting", "Not tested")
+                self.set_row(i, "waiting", "Not checked")
         self.queue = []
         self.finish("Stopped")
 

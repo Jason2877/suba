@@ -458,7 +458,7 @@ an OpenSubtitles account: `python bench/real_fetch.py`, then
 
 ## Windows app
 
-Pick a folder, **Test** to see what is off for each `.srt` next to an `.mkv`
+Pick a folder, **Check Sync** to see what is off for each `.srt` next to an `.mkv`
 (subfolders included), then **Apply** the ones you tick. Each original is kept as
 `name.srt.unsynced`. Italics, colours and other tags are kept.
 Drag the column headers to resize or reorder them. The activity panel shows
