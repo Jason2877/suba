@@ -11,7 +11,7 @@ from pathlib import Path
 
 import main
 
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.0.6"
 IN_SYNC = 0.2  # s: closer than this is left alone
 
 
@@ -23,6 +23,17 @@ def app_folder() -> Path:
 def add_app_folder_to_path() -> None:
     """So ffmpeg.exe and ffprobe.exe can simply sit next to Suba.exe."""
     os.environ["PATH"] = str(app_folder()) + os.pathsep + os.environ.get("PATH", "")
+
+
+def ensure_output_streams() -> None:
+    """A windowed exe, and the processes it starts, have no stdout or stderr.
+
+    Anything that prints there, such as a decoding process reporting an error,
+    would then crash on top of it.
+    """
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
 
 
 def missing_tools() -> list[str]:

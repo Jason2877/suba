@@ -1127,3 +1127,24 @@ def test_non_utf8_files_keep_their_bytes(tmp_path, encoding, line):
     src.write_bytes(text.encode(encoding))
     main.write_subtitle(str(out), main.parse_subtitle(str(src)))
     assert out.read_bytes().decode(encoding).replace("\r\n", "\n") == text
+
+
+def test_resampler_follows_a_change_of_format():
+    av = pytest.importorskip("av")
+    rs, got = main._Resampler(8000), 0
+    # What DTS-HD MA can do after a seek: core in floats, then 16-bit lossless.
+    for fmt, dtype, layout in (
+        ("fltp", np.float32, "stereo"),
+        ("s16p", np.int16, "stereo"),
+        ("fltp", np.float32, "5.1"),
+        ("s16p", np.int16, "stereo"),
+    ):
+        channels = 6 if layout == "5.1" else 2
+        for _ in range(10):
+            frame = av.AudioFrame.from_ndarray(
+                np.zeros((channels, 4800), dtype), format=fmt, layout=layout
+            )
+            frame.sample_rate = 48000
+            got += sum(out.samples for out in rs.resample(frame))
+    got += sum(out.samples for out in rs.resample(None))
+    assert abs(got - 4 * 8000) < 200  # four seconds, nothing lost at the changes

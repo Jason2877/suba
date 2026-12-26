@@ -11,6 +11,7 @@ import sys
 import gui_core
 
 if __name__ == "__main__":
+    gui_core.ensure_output_streams()  # before a child process starts its work
     multiprocessing.freeze_support()
     gui_core.add_app_folder_to_path()
     if len(sys.argv) == 3 and sys.argv[1] == "--suba-worker":

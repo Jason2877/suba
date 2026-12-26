@@ -76,3 +76,10 @@ def test_restore_steps_back_one_apply_at_a_time(tmp_path):
         assert sub.read_text() == expected
     with pytest.raises(ValueError):
         gui_core.restore(sub)
+
+
+def test_missing_output_streams_are_replaced(monkeypatch):
+    monkeypatch.setattr("sys.stdout", None)
+    monkeypatch.setattr("sys.stderr", None)
+    gui_core.ensure_output_streams()
+    print("goes nowhere, without crashing")

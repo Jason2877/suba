@@ -534,6 +534,40 @@ def _seek_error(tail, chunk, rate: int) -> int:
 HAVE_AV = importlib.util.find_spec("av") is not None
 
 
+class _Resampler:
+    """av.AudioResampler that carries on when the decoded format changes.
+
+    It is set up by the first frame it sees and refuses any that differ.  A
+    decoder can change its output mid-file: DTS-HD MA may give only its lossy
+    core (floating point) for a moment after a seek, then the lossless samples
+    (integers).  On a change, the old one is flushed and a new one started.
+    """
+
+    def __init__(self, rate: int):
+        self.rate, self.setup, self.rs = rate, None, None
+
+    def resample(self, frame) -> list:
+        """The converted frames for `frame`, or what is left for None."""
+        if frame is None:
+            return self.rs.resample(None) if self.rs else []
+        setup = (frame.format.name, frame.layout.name, frame.sample_rate)
+        left = []
+        if setup != self.setup:
+            import av
+
+            left = self.resample(None)
+            # Big output frames: far fewer calls from Python than one per
+            # codec frame.
+            self.rs = av.AudioResampler(
+                format="s16",
+                layout="mono",
+                rate=self.rate,
+                frame_size=max(self.rate, 4096),
+            )
+            self.setup = setup
+        return left + self.rs.resample(frame)
+
+
 def _pyav_piece(video_path, rate, start_s, length_s, out_path) -> None:
     """Decode one stretch of a video's audio to a mono 16-bit WAV with PyAV.
 
@@ -557,10 +591,7 @@ def _pyav_piece(video_path, rate, start_s, length_s, out_path) -> None:
             box.seek(int((start_s + zero) / st.time_base), stream=st, backward=True)
         else:
             first = False  # from the very start nothing is dropped or padded
-        # Big output frames: far fewer calls from Python than one per codec frame.
-        rs = av.AudioResampler(
-            format="s16", layout="mono", rate=rate, frame_size=max(rate, 4096)
-        )
+        rs = _Resampler(rate)
 
         def take(frames):
             nonlocal have, drop
