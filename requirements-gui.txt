@@ -1,0 +1,6 @@
+numpy
+webrtcvad-wheels
+av
+openai-whisper
+PySide6
+pyinstaller

@@ -1102,3 +1102,28 @@ def test_ass_styles_survive_every_way_of_moving_lines(tmp_path):
         assert "Style: Default,Arial,20" in text, name
         assert ",Sign,,0,0,0,," in text, name
         assert "Title: test" in text, name
+
+
+def test_formatting_survives_a_shift(tmp_path):
+    src, out = tmp_path / "in.srt", tmp_path / "out.srt"
+    cue = '<i>Hello</i> <font color="#ffff00">there</font>\n{\\an8}<b>you</b>'
+    src.write_text(f"1\n00:00:01,000 --> 00:00:02,000\n{cue}\n", encoding="utf-8")
+    entries = main.parse_subtitle(str(src))
+    assert entries[0]["text"] == "Hello there\n{\\an8}you"
+    shifted = main.apply_parts(entries, [(0, -1.5)])
+    main.write_subtitle(str(out), shifted)
+    assert out.read_text(encoding="utf-8") == (
+        f"1\n00:00:02,500 --> 00:00:03,500\n{cue}\n\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "encoding, line",
+    [("cp1252", "Café – “déjà”"), ("cp1251", "Привет"), ("utf-16", "Café")],
+)
+def test_non_utf8_files_keep_their_bytes(tmp_path, encoding, line):
+    src, out = tmp_path / "in.srt", tmp_path / "out.srt"
+    text = f"1\n00:00:01,000 --> 00:00:02,000\n{line}\n\n"
+    src.write_bytes(text.encode(encoding))
+    main.write_subtitle(str(out), main.parse_subtitle(str(src)))
+    assert out.read_bytes().decode(encoding).replace("\r\n", "\n") == text

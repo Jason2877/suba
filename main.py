@@ -238,10 +238,34 @@ def parse_subtitle(path: str) -> list[dict]:
     return parse_srt_vtt(path)
 
 
+def read_text(path: str) -> tuple[str, str]:
+    """A subtitle file's text, and the encoding to write it back in.
+
+    Older files are often not UTF-8.  Those are read as Windows-1252, or
+    Latin-1 where that fails, and written back the same way, so the bytes of
+    every line survive even if the file was really in another 8-bit encoding.
+    """
+    data = Path(path).read_bytes()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        content, encoding = data.decode("utf-16"), "utf-16"
+    else:
+        try:
+            content, encoding = data.decode("utf-8-sig"), "utf-8"
+        except UnicodeDecodeError:
+            try:
+                content, encoding = data.decode("cp1252"), "cp1252"
+            except UnicodeDecodeError:
+                content, encoding = data.decode("latin-1"), "latin-1"
+    return content.replace("\r\n", "\n").replace("\r", "\n"), encoding
+
+
 def parse_srt_vtt(path: str) -> list[dict]:
-    """Parse SRT or VTT file into [{'start': float, 'end': float, 'text': str}]."""
-    with open(path, encoding="utf-8-sig") as f:
-        content = f.read()
+    """Parse SRT or VTT file into [{'start', 'end', 'text', 'raw', ...}].
+
+    'text' has the tags stripped, for matching; 'raw', where it differs, is the
+    cue as written (italics, colours), for writing back.
+    """
+    content, encoding = read_text(path)
 
     entries = []
     # Split on blank lines
@@ -269,8 +293,13 @@ def parse_srt_vtt(path: str) -> list[dict]:
 
         start = ts_to_seconds(m.group(1).strip())
         end = ts_to_seconds(m.group(2).strip())
-        text = strip_tags("\n".join(lines[ts_idx + 1 :])).strip()
-        entries.append({"start": start, "end": end, "text": text})
+        raw = "\n".join(lines[ts_idx + 1 :]).strip()
+        entry = {"start": start, "end": end, "text": strip_tags(raw).strip()}
+        if raw != entry["text"]:
+            entry["raw"] = raw
+        if encoding != "utf-8":
+            entry["encoding"] = encoding
+        entries.append(entry)
 
     return entries
 
@@ -2880,7 +2909,10 @@ def write_subtitle(path: str, entries: list[dict]) -> None:
     if ext in ASS_EXTS:
         return write_ass(path, entries)
     entries = [e for e in entries if e["text"]]  # a sign or drawing, from ASS
-    with open(path, "w", encoding="utf-8") as f:
+    encoding = entries[0].get("encoding", "utf-8") if entries else "utf-8"
+    if ext == ".vtt":
+        encoding = "utf-8"  # the format requires it
+    with open(path, "w", encoding=encoding) as f:
         if ext == ".vtt":
             f.write("WEBVTT\n\n")
             ts_fn = seconds_to_vtt_ts
@@ -2891,7 +2923,7 @@ def write_subtitle(path: str, entries: list[dict]) -> None:
             if ext == ".srt":
                 f.write(f"{i}\n")
             f.write(f"{ts_fn(e['start'])} --> {ts_fn(e['end'])}\n")
-            f.write(f"{e['text']}\n\n")
+            f.write(f"{e.get('raw', e['text'])}\n\n")
 
 
 def fmt_time(s: float) -> str:
